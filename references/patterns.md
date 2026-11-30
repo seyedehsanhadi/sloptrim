@@ -2,7 +2,7 @@
 
 Companion to `../SKILL.md`. Read the matching section for the precise phrasing list and worked examples when applying a specific pattern. The catalogue is organized by function into seven groups; it folds the community-documented signs of AI writing together with this project's additions, including newer model-specific tells, rather than ordering them by origin. Every worked example below is original.
 
-The catalogue holds 71 patterns. 62 of them have a detector in `scripts/detect.py` and the other 9 need a reading during the rewrite; of the 62, 50 can move the score and 12 are reported as writing advice and count for nothing. A pattern here describes prose, never a writer: see [../ETHICS.md](../ETHICS.md).
+The catalogue holds 71 patterns. 62 of them have a detector in `scripts/detect.py` and the other 9 need a reading during the rewrite; of the 62, 48 can move the score and 14 are reported as writing advice and count for nothing. A pattern here describes prose, never a writer: see [../ETHICS.md](../ETHICS.md).
 
 These are editing heuristics, not permanent identifiers of AI writing:
 

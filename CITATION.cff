@@ -7,8 +7,8 @@ authors:
     given-names: Seyed Ehsan
 repository-code: "https://github.com/seyedehsanhadi/sloptrim"
 license: Apache-2.0
-version: 0.9.7
-date-released: "2026-11-10"
+version: 0.9.8
+date-released: "2026-11-30"
 keywords:
   - writing quality
   - text analysis
@@ -18,8 +18,8 @@ keywords:
 abstract: >-
   sloptrim is a deterministic local prose-pattern linter and writing contract.
   It documents 71 patterns, automates 62 of them, and reports which patterns
-  occur without claiming who or what wrote the document. 50 can move the
-  score; 12 are reported as writing advice. The runtime uses standard-library
+  occur without claiming who or what wrote the document. 48 can move the
+  score; 14 are reported as writing advice. The runtime uses standard-library
   Python and Node.js and opens no network connection. On five public matched
   Human Detectors arms with 30 human and 30 machine articles each, its score
   achieved ROC-AUC 0.783 to 0.943. These are ranking results, not authorship or

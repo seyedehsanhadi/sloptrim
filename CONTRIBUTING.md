@@ -5,8 +5,8 @@ The most useful thing you can send is **a document this scores wrongly**: human 
 ## Running the checks
 
 ```bash
-python -m pytest tests/ -q      # 222 tests
-bash tests/test_hooks.sh        # 83 hook checks
+python -m pytest tests/ -q      # 279 tests
+bash tests/test_hooks.sh        # 90 hook checks
 python scripts/detect.py FILE   # JSON: patterns, metrics, the 0-100 score and its band
 ```
 
@@ -15,7 +15,7 @@ Both suites are offline and need no fixture beyond the repository. CI runs them,
 ## Before a change to the detector
 
 A scored pattern must not create more false positives than the evidence supports.
-Thirteen detector rules are held out of the score because they are better treated
+Fourteen detector rules are held out of the score because they are better treated
 as register or typesetting advice.
 
 A scoring proposal must include a reproducible matched evaluation and a human-prose
@@ -33,7 +33,7 @@ lawfully obtained corpora without committing their source text.
 
 ## Adding a pattern
 
-A pattern needs a number, not an impression. Put it in `references/patterns.md` with a real Before and After, wire it into `scripts/detect.py`, then report what it measures. If it fires more on human prose than on machine prose it goes in `_SCORE_REPORT_ONLY`, where it is reported as writing advice and contributes nothing to the score. Eleven keys live there today; with the two typesetting rules in `_SCORE_STYLE_ONLY`, 12 of the 71 catalogue numbers carry no weight and 50 still do.
+A pattern needs a number, not an impression. Put it in `references/patterns.md` with a real Before and After, wire it into `scripts/detect.py`, then report what it measures. If it fires more on human prose than on machine prose it goes in `_SCORE_REPORT_ONLY`, where it is reported as writing advice and contributes nothing to the score. Eleven keys live there today; with the two typesetting rules in `_SCORE_STYLE_ONLY`, 14 of the 71 catalogue numbers carry no weight and 48 still do.
 
 Worked examples must not invent facts, and must not name a real company, person, regulator or journal. Filling a template slot with a plausible name and address, or repairing a vague attribution by inventing a survey, is the exact failure the catalogue tells writers to avoid. `tests/test_catalogue.py` runs the detector over every After example in the catalogue and every Before example against its own pattern, so a new entry has to survive its own rule in both directions.
 
@@ -50,7 +50,7 @@ repository never opens a socket, so it cannot ask the remote either. Cut it by h
 push it, or the changelog link is a 404:
 
 ```bash
-git tag -a v0.9.7 -m "sloptrim 0.9.7" && git push origin v0.9.7
+git tag -a v0.9.8 -m "sloptrim 0.9.8" && git push origin v0.9.8
 ```
 
 ## Regenerating the recorded session

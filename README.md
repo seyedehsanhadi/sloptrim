@@ -13,10 +13,10 @@ spans to be fixed. Plain text is accepted up to 512 KB, supported archives up to
 Python standard library only, no network, no model. Prose only, never code.
 
 [![test](https://github.com/seyedehsanhadi/sloptrim/actions/workflows/test.yml/badge.svg)](https://github.com/seyedehsanhadi/sloptrim/actions/workflows/test.yml)
-[![Version](https://img.shields.io/badge/version-0.9.7-blue)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.9.8-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE.txt)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-blue)](scripts/detect.py)
-[![Tests](https://img.shields.io/badge/tests-305-blue)](tests/)
+[![Tests](https://img.shields.io/badge/tests-369-blue)](tests/)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue)](scripts/detect.py)
 
 [Install](#install) &middot; [What it does](#what-it-does) &middot; [Measured](#measured) &middot; [Limits](#what-it-cannot-do) &middot; [Patterns](references/patterns.md) &middot; [Ethics](ETHICS.md)
@@ -75,8 +75,8 @@ router also answers to `/sloptrim:sloptrim`.
 ## What it does
 
 The score is 0-100 against 71 documented patterns. 62 of them have a detector; the
-other 9 need a reading and are worked during the rewrite. Of the 62, 50 can move the
-score and 12 are reported as writing advice and count for nothing: most of them because
+other 9 need a reading and are worked during the rewrite. Of the 62, 48 can move the
+score and 14 are reported as writing advice and count for nothing: most of them because
 measurement showed they mark formal register rather than machine authorship, the rest
 because they are typographic habits.
 
@@ -85,8 +85,8 @@ because they are typographic habits.
 | Formats | 20, including `.docx`, `.pptx`, `.xlsx`, OpenDocument, `.epub`, `.ipynb`, LaTeX; the first 262,144 characters of extracted prose is scored |
 | Runs in | Claude Code, on save. Other agents via `/sloptrim init`, which writes the contract to `AGENTS.md`, and `.cursor/rules/` |
 | Needs | Node for the hooks, Python 3.9 or newer for the detector, nothing else |
-| Suite | 222 Python tests and 83 hook checks, with CI configured for Linux, Windows and macOS, against Python 3.9 and 3.13 (macOS on 3.13) |
-| Does not see | A file written by a `Bash` command, which reaches disk without passing `Write` or `Edit` |
+| Suite | 279 Python tests and 90 hook checks, with CI configured for Linux, Windows and macOS, against Python 3.9 and 3.13 (macOS on 3.13) |
+| Does not see | A file a `Bash` command writes more than 60 s into its run, or more than 3 folders below the working folder when the command does not name it |
 | Context cost | About 1,400 tokens at session start and for each subagent in `full` (1,120 in `lite`, 1,415 in `strict`), plus a one-line reminder per prompt. `SLOPTRIM_MODE=off` makes it zero for a run |
 
 | Command | Effect |
