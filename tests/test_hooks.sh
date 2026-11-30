@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Smoke tests for the plugin hook layer: synthetic hook payloads in, output shape and flag-file state checked.
 set -u
+unset SLOPTRIM_MODE
 topath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else echo "$1"; fi; }
 REPO="$(topath "$(cd "$(dirname "$0")/.." && pwd)")"
 export CLAUDE_CONFIG_DIR="$(topath "$(mktemp -d)")"
@@ -81,7 +82,7 @@ NM="$(dirname "$SLOP")/node_modules.md"
 cp "$SLOP" "$NM"
 out="$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$NM" | node "$REPO/hooks/sloptrim-guard.js")"
 [ -n "$out" ]; check "a file merely named node_modules.md is still scored" $?
-mkdir -p "$(dirname "$SLOP")/node_modules"
+mkdir "$(dirname "$SLOP")/node_modules"
 NMD="$(dirname "$SLOP")/node_modules/readme.md"
 cp "$SLOP" "$NMD"
 out="$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$NMD" | node "$REPO/hooks/sloptrim-guard.js")"
@@ -176,7 +177,7 @@ TRUNC="$CLAUDE_CONFIG_DIR/truncated.md"
 node -e 'let s=""; for(let i=0;s.length<270000;i++)s+=`Record ${i} gives the measured value for ordinary item ${i}. `; require("fs").writeFileSync(process.argv[1],s)' "$TRUNC"
 printf '{"session_id":"truncated","tool_input":{"file_path":"%s"}}' "$TRUNC" | node "$REPO/hooks/sloptrim-guard.js" >/dev/null
 out="$(echo '{"session_id":"truncated","prompt":"/sloptrim show"}' | node "$REPO/hooks/sloptrim-tracker.js")"
-echo "$out" | grep -q "first 256 KB only"; check "show discloses a partial 256 KB scan" $?
+echo "$out" | grep -q "first 262,144 characters only"; check "show discloses a partial 262,144 characters scan" $?
 out="$(echo '{"session_id":"sess-b","prompt":"/sloptrim show"}' | node "$REPO/hooks/sloptrim-tracker.js")"
 echo "$out" | grep -q "nothing scored yet"; check "another session sees an empty ledger" $?
 echo '{"source":"startup"}' | node "$REPO/hooks/sloptrim-activate.js" >/dev/null
@@ -206,7 +207,7 @@ echo "$out" | grep -qE "reads .*score [0-9]+/100"; check "check scores a file wi
 echo "$out" | grep -q "report only"; check "check declares itself report-only" $?
 out="$(echo '{"prompt":"/sloptrim check no_such_file.md"}' | node "$REPO/hooks/sloptrim-tracker.js")"
 echo "$out" | grep -q "cannot read"; check "check fails cleanly on a missing file" $?
-INITDIR="$CLAUDE_CONFIG_DIR/initrepo"; mkdir -p "$INITDIR"
+INITDIR="$CLAUDE_CONFIG_DIR/initrepo"; mkdir "$INITDIR"
 out="$(cd "$INITDIR" && echo '{"prompt":"/sloptrim init"}' | node "$REPO/hooks/sloptrim-tracker.js")"
 grep -q "sloptrim-contract" "$INITDIR/AGENTS.md"; check "init writes the contract into AGENTS.md" $?
 out="$(cd "$INITDIR" && echo '{"prompt":"/sloptrim init"}' | node "$REPO/hooks/sloptrim-tracker.js")"
@@ -236,7 +237,30 @@ echo "$again" | grep -q "sloptrim is installed and on"; [ $? -ne 0 ]; check "sec
 echo "$again" | grep -q "SLOPTRIM ACTIVE - level: full"; check "second session: the contract still arrives" $?
 out="$(echo '{"prompt":"/sloptrim doctor"}' | CLAUDE_CONFIG_DIR="$FRESH" node "$REPO/hooks/sloptrim-tracker.js")"
 echo "$out" | grep -q "python runs the detector"; check "fresh install: doctor reports detector health" $?
-echo "$out" | grep -q "All good"; check "fresh install: doctor gives the all-clear" $?
+echo "$out" | grep -q "does not prove the host loads or trusts"; check "fresh install: doctor distinguishes local health from hook activation" $?
+
+RUN="$(topath "$(mktemp -d)")"
+echo full > "$RUN/.sloptrim-active"
+out="$(echo '{}' | CLAUDE_CONFIG_DIR="$RUN" SLOPTRIM_MODE=off node "$REPO/hooks/sloptrim-activate.js")"
+[ -z "$out" ]; check "SLOPTRIM_MODE=off silences activate over a saved full flag" $?
+[ "$(cat "$RUN/.sloptrim-active")" = "full" ]; check "SLOPTRIM_MODE=off leaves the saved flag alone" $?
+out="$(echo '{"agent_type":"Explore"}' | CLAUDE_CONFIG_DIR="$RUN" SLOPTRIM_MODE=off node "$REPO/hooks/sloptrim-subagent.js")"
+[ -z "$out" ]; check "SLOPTRIM_MODE=off silences subagent injection" $?
+out="$(echo '{"prompt":"fix the parser"}' | CLAUDE_CONFIG_DIR="$RUN" SLOPTRIM_MODE=off node "$REPO/hooks/sloptrim-tracker.js")"
+[ -z "$out" ]; check "SLOPTRIM_MODE=off silences the per-prompt reminder" $?
+out="$(echo '{}' | CLAUDE_CONFIG_DIR="$RUN" SLOPTRIM_MODE=strict node "$REPO/hooks/sloptrim-activate.js")"
+echo "$out" | grep -q "SLOPTRIM ACTIVE - level: strict"; check "SLOPTRIM_MODE=strict overrides a saved full flag" $?
+[ "$(cat "$RUN/.sloptrim-active")" = "full" ]; check "SLOPTRIM_MODE=strict is not persisted" $?
+out="$(echo '{}' | CLAUDE_CONFIG_DIR="$RUN" SLOPTRIM_MODE=bogus node "$REPO/hooks/sloptrim-activate.js")"
+echo "$out" | grep -q "SLOPTRIM ACTIVE - level: full"; check "an unknown SLOPTRIM_MODE falls back to the saved flag" $?
+out="$(echo '{"prompt":"/sloptrim status"}' | CLAUDE_CONFIG_DIR="$RUN" SLOPTRIM_MODE=off node "$REPO/hooks/sloptrim-tracker.js")"
+echo "$out" | grep -q "SLOPTRIM_MODE=off"; check "status names SLOPTRIM_MODE when it is in force" $?
+out="$(echo '{"prompt":"/sloptrim doctor"}' | CLAUDE_CONFIG_DIR="$RUN" SLOPTRIM_MODE=off node "$REPO/hooks/sloptrim-tracker.js")"
+echo "$out" | grep -q -- "-> /sloptrim on"; [ $? -ne 0 ]; check "doctor does not offer /sloptrim on while SLOPTRIM_MODE wins" $?
+echo "$out" | grep -q "SLOPTRIM_MODE=off"; check "doctor names SLOPTRIM_MODE when it is in force" $?
+out="$(echo '{"prompt":"/sloptrim on"}' | CLAUDE_CONFIG_DIR="$RUN" SLOPTRIM_MODE=off node "$REPO/hooks/sloptrim-tracker.js")"
+echo "$out" | grep -q "SLOPTRIM_MODE=off"; check "a level change says SLOPTRIM_MODE still applies to this run" $?
+echo full > "$RUN/.sloptrim-active"
 
 node "$REPO/tests/interp.js" >/dev/null 2>&1
 check "a failing first python falls through to the next launcher" $?
@@ -249,6 +273,25 @@ for hook in activate tracker guard stats; do
   done
 done
 [ "$crashed" -eq 0 ]; check "no hook exits nonzero on malformed input" $?
+
+BW="$(topath "$(mktemp -d)")"
+mkdir -p "$BW/sub"
+cp "$SLOP" "$BW/fresh.md"
+cp "$SLOP" "$BW/old.md"
+node -e 'const t=new Date(Date.now()-36e5);fs=require("fs");fs.utimesSync(process.argv[1],t,t)' "$BW/old.md"
+bash_guard() { node -e 'process.stdout.write(JSON.stringify({tool_name:"Bash",cwd:process.argv[1],tool_input:{command:process.argv[2]}}))' "$BW" "$1" | node "$REPO/hooks/sloptrim-guard.js" 2>&1; }
+grep -q '"matcher": "Bash"' "$REPO/.claude-plugin/plugin.json" && grep -q '"asyncRewake": true' "$REPO/.claude-plugin/plugin.json"; check "Bash route runs in the background and wakes Claude" $?
+node -e 'process.stdout.write(JSON.stringify({tool_name:"Bash",cwd:process.argv[1],tool_input:{command:"cat > fresh.md <<EOF"}}))' "$BW" | node "$REPO/hooks/sloptrim-guard.js" >/dev/null 2>&1; [ $? -eq 2 ]; check "Bash route reports a flag with exit code 2" $?
+out="$(bash_guard 'cat > fresh.md <<EOF')"
+echo "$out" | grep -q "sloptrim: fresh.md"; check "guard scores a prose file named in a Bash command" $?
+out="$(bash_guard 'cd sub && echo hi > "my doc.md"')"
+echo "$out" | grep -q "sloptrim: fresh.md"; check "guard sweeps the working directory when a Bash command names no resolvable prose file" $?
+out="$(bash_guard 'cat old.md')"
+[ -z "$out" ]; check "guard ignores a Bash read of an old prose file" $?
+out="$(bash_guard 'ls')"
+[ -z "$out" ]; check "guard stays silent on a Bash command with no prose file" $?
+out="$(bash_guard 'echo hi > out.json')"
+[ -z "$out" ]; check "guard ignores a Bash write to a non-prose file" $?
 
 echo
 echo "hook tests: $PASS passed, $FAIL failed"

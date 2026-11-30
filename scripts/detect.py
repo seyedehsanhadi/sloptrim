@@ -92,6 +92,10 @@ TAILING_NEG = r",\s+no (?:guessing|waste|wasted motion|hassle|fluff|stress|jargo
 # -------------------------------------------------------- formatting patterns
 BOLD = r"\*\*[^*\n]{1,60}\*\*"
 
+BOLD_UI_CONTEXT = (
+    r"(?:click|press|tap|select|choose|open|hit|tick|enable|disable|under|via|"
+    r"(?:in|on|from|to) the)\s+(?:on\s+)?(?:the\s+)?$"
+)
 INLINE_HEADER = r"(?:^|\n)[ \t*\-]*\*\*[^*]+(?::\*\*|\*\*[ \t]*:)"
 
 TITLE_CASE_HEADING = re.compile(
@@ -165,14 +169,23 @@ AUTHORITY_TROPE = (
     r"the simple fact is|at its core|what really matters|more than anything|"
     r"at the end of the day|the bottom line is|in reality|fundamentally,|"
     r"the real question is|the heart of the matter|the deeper issue|"
-    r"when you get down to it|when all is said and done)\b"
+    r"when you get down to it|when all is said and done)(?!\w)"
 )
 
 SIGNPOSTING = (
     r"\b(?:let'?s (?:dive|delve|explore)|let'?s break (?:this|it) down|"
     r"here'?s what you need to know|without further ado|now let'?s look at|"
-    r"buckle up|stay with me|"
+    r"buckle up|stay with me|bear with me|let'?s unpack(?: this| that| it)?|"
+    r"here'?s the rundown|we'?ll get to (?:that|this) in a moment|first, some context|"
+    r"before we begin|what follows is|let'?s take a (?:closer )?look|"
     r"(?:are you )?ready to dive in(?:to)?)\b"
+)
+
+META_NARRATION = (
+    r"\b(?:in this (?:article|post|guide|tutorial),? (?:we|i)(?:'ll| will)|"
+    r"this (?:post|article|guide|tutorial) (?:walks through|explores|covers)|"
+    r"to recap|as we'?ve seen|as we have seen|in the next section|"
+    r"as mentioned (?:earlier|above)|now that we(?:'ve| have) covered)\b"
 )
 
 CATALOG_LEADIN = (
@@ -381,24 +394,20 @@ def _has_rtl(text: str) -> bool:
     return _RTL_RE.search(text) is not None
 
 
-def _tag_sequence(text: str, i: int) -> bool:
-    """A tag character belongs to an emoji flag only if the run it sits in
-    starts at a black-flag base. Testing the neighbour alone is not enough:
-    each character of a smuggled payload would vouch for the next one."""
-    j = i
-    while j > 0 and 0xE0020 <= ord(text[j - 1]) <= 0xE007F:
-        j -= 1
-    return j > 0 and text[j - 1] == "\U0001F3F4"
+def _flag_tags(text: str) -> set:
+    """Find flag tags once; walking backwards at every tag is quadratic."""
+    return {i for m in re.finditer("\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F", text)
+            for i in range(m.start() + 1, m.end())}
 
 
 def _keeps_function(ch: str, prev: str, nxt: str, rtl_doc: bool,
-                    text: str = "", idx: int = -1) -> bool:
+                    flag_tag: bool = False) -> bool:
     """True when this invisible character is doing a job here."""
     cp = ord(ch)
     # Emoji tag sequences: the subdivision flags are a base plus tag letters
     # ending in U+E007F. Stripping the tags leaves a plain black flag.
     if 0xE0020 <= cp <= 0xE007F:
-        return idx >= 0 and _tag_sequence(text, idx)
+        return flag_tag
     # Ideographic variation sequences select the right form of a kanji, which
     # is how names and places are written correctly.
     if 0xE0100 <= cp <= 0xE01EF:
@@ -474,10 +483,10 @@ NOT_X_JUST_Y = (
 COMPULSIVE_INTRO = (
     r"\b(?:in today['’]?s (?:[\w-]+ ){0,2}(?:world|landscape|environment|market)\b|"
     r"in a world where|in an era of|"
-    r"in recent years,|more than ever before|we live in a (?:time|world) when|"
+    r"more than ever before|we live in a (?:time|world) when|"
     r"(?:great|exciting|big) news[!:]|"
     r"ever (?:wanted|wondered|dreamed|wished) to [^?\n]{3,60}\?|"
-    r"in an increasingly (?:interconnected|digital|competitive|complex) world)\b"
+    r"in an increasingly (?:interconnected|digital|competitive|complex) world)(?!\w)"
 )
 
 ARTICLE_TITLE_NOUN = (
@@ -576,14 +585,14 @@ PLACEHOLDER = (
     r"\[city, ?state\](?![(\[])|"
     r"\[(?:manuscript id|lead vc firm|editor'?s last name|date of submission)"
     r"(?: [^\]\n]{0,20})?\](?![(\[])|"
-    # An all-caps bracket is usually a slot, [COMPANY] or [XX]. It is also how
-    # physics writes a forbidden emission line and how mathematics labels a
-    # term, so [NII], [O III], [CM1] and [N/2] are excluded. Every human
-    # document this rule wrongly flagged, all eight of them, was one of those,
-    # and the rule is decisive, so each was floored at 45.
-    r"(?-i:\[(?![A-Z][a-z]? ?(?:I{1,3}|IV|VI{0,3}|IX)\])"
-    r"(?![A-Z]{1,3}[0-9/][A-Z0-9/]{0,2}\])"
-    r"[A-Z][A-Z0-9 ._/-]{1,30}\])(?![(\[])|"
+    # An all-caps bracket is a slot only when it names one, [COMPANY] or [XX].
+    # Most are citation keys and labels: [RFC2119], [NII], [UNICODE]. Across
+    # 13,000 documents the unrestricted form matched 194 human texts and no
+    # machine slot, and the rule is decisive, so each was floored at 45.
+    r"(?-i:\[(?=[A-Z][A-Z0-9 ._/-]{1,30}\])(?:[A-Z0-9 ._/-]*[ ._/-])?"
+    r"(?:COMPANY|NAME|DATE|CITY|STATE|ADDRESS|EMAIL|PHONE|TITLE|POSITION|ROLE|"
+    r"CLIENT|PRODUCT|AMOUNT|NUMBER|LINK|URL|TOPIC|RECIPIENT|MANAGER|CANDIDATE|"
+    r"SENDER|SIGNATURE|SUBJECT|XX+)(?:[ ._/-][A-Z0-9 ._/-]*)?\])(?![(\[])|"
     # The double-brace form. Without it a rewrite could turn [Name] into
     # {{first_name}}, watch this rule stop firing, and read that as progress.
     r"\{\{ ?[a-z][a-z0-9 ._-]{1,30} ?\}\}|"
@@ -648,7 +657,7 @@ def _native(ch: str) -> bool:
 def _is_mixed_run(run: str) -> bool:
     has_latin = any("a" <= c.lower() <= "z" and ord(c) < 128 for c in run)
     has_confusable = any(ord(c) in CONFUSABLES for c in run)
-    return has_latin and has_confusable
+    return has_latin and has_confusable and not any(_native(c) for c in run)
 
 
 def _fold_run(run: str) -> str:
@@ -707,9 +716,12 @@ _QUOTE_MARK = re.compile(r"^[ \t]{0,3}>[ \t]?")
 def strip_quoted_spans(text: str) -> str:
     lines = text.split("\n")
     quoted = [bool(_QUOTE_MARK.match(ln)) for ln in lines]
+    # A document that is mostly quotation is the deliverable, not evidence inside one.
+    if 2 * sum(quoted) > sum(1 for ln in lines if ln.strip()):
+        return text
     out = []
     for i, ln in enumerate(lines):
-        run = quoted[i] and ((i and quoted[i - 1]) or (i + 1 < len(quoted) and quoted[i + 1]))
+        run = quoted[i]
         out.append(" " * len(ln) if run else ln)
     return "\n".join(out)
 
@@ -1125,13 +1137,14 @@ def detect_invisible_chars(text: str) -> dict:
     rtl_doc = _has_rtl(text)
     n = len(text)
     matches = []
+    flag_tags = _flag_tags(text)
     for m in _SUSPECT.finditer(text):
         ch, i = m.group(0), m.start()
         if ch in "\t\n\r" or not _is_invisible(ch):
             continue
         prev = text[i - 1] if i else ""
         nxt = text[i + 1] if i + 1 < n else ""
-        if not _keeps_function(ch, prev, nxt, rtl_doc, text, i):
+        if not _keeps_function(ch, prev, nxt, rtl_doc, i in flag_tags):
             matches.append(ch)
     if not matches:
         return {"count": 0, "chars": {}}
@@ -1171,10 +1184,23 @@ def _space_holds(ch: str, prev: str, nxt: str) -> bool:
     return nxt in _FRENCH_AFTER or prev in _FRENCH_BEFORE
 
 
-def clean_text(text: str) -> str:
+def clean_text(text: str, syntax: str = "markdown") -> str:
+    # Hide the same code spans the prose detector skips. Tokens must be absent
+    # from the input, and restoration happens only after every cleanup pass.
+    code = []
+    prefix = "SLOPTRIMCODE"
+    while prefix in text:
+        prefix += "X"
+
+    def protect(span):
+        code.append(span)
+        return f"|{prefix}{len(code) - 1}END|"
+
+    text = (_map_latex if syntax == "latex" else _map_code)(text, protect)
     out: list = []
     rtl_doc = _has_rtl(text)
     n = len(text)
+    flag_tags = _flag_tags(text)
     for i, ch in enumerate(text):
         if ch in "\t\n\r":
             out.append(ch)
@@ -1186,7 +1212,7 @@ def clean_text(text: str) -> str:
         if _is_invisible(ch):
             prev = text[i - 1] if i else ""
             nxt = text[i + 1] if i + 1 < n else ""
-            if _keeps_function(ch, prev, nxt, rtl_doc, text, i):
+            if _keeps_function(ch, prev, nxt, rtl_doc, i in flag_tags):
                 out.append(ch)
             continue
         if cat == "Zs":
@@ -1201,22 +1227,22 @@ def clean_text(text: str) -> str:
     # write a Markdown hard break. Carving the break out was tried and reverted: it made
     # the rule depend on how the file renders, which is not knowable from the text alone,
     # and it spared the same two spaces in .txt and .rst where they are only debris.
-    cleaned = re.sub(r"[ \t]+(?=\r?\n)", "", cleaned)
+    cleaned = re.sub(r"(?<![ \t])[ \t]+(?=\r?\n)", "", cleaned)
     # Blank leading lines go; the first line's own indentation stays, because
     # four spaces in Markdown is a code block, not stray whitespace.
     cleaned = re.sub(r"\A(?:[ \t]*\r?\n)+", "", cleaned)
-    cleaned = re.sub(r"[ \t\r\n]+$", "", cleaned)
-    return cleaned
+    cleaned = cleaned.rstrip(" \t\r\n")
+    return re.sub(r"\|" + re.escape(prefix) + r"(\d+)END\|",
+                  lambda m: code[int(m[1])], cleaned)
 
 
 def detect_trailing_whitespace(text: str) -> dict:
-    eof = re.search(r"[ \t\r\n]+\Z", text)
-    eof_run = eof.group(0) if eof else ""
+    eof_run = text[len(text.rstrip(" \t\r\n")):]
     trailing_newlines = eof_run.count("\n")
     trailing_blanks = eof_run.count(" ") + eof_run.count("\t")
     lead = re.match(r"[ \t\r\n]+", text)
     leading_ws = len(lead.group(0)) if lead else 0
-    eol_spaces = len(re.findall(r"[ \t]+\r?\n", text))
+    eol_spaces = len(re.findall(r"(?<![ \t])[ \t]+\r?\n", text))
     artifact = (
         trailing_newlines >= 2
         or trailing_blanks > 0
@@ -1357,10 +1383,12 @@ _SCORE_STRONG = {
 # scoring loop tests the demoted sets first. Only rules that can score belong here.
 _SCORE_SOFT = {
     "37_transition_cluster", "57_emojis", "2_model_dialect",
-    "23_editorial_interjection",
+    "23_editorial_interjection", "31_meta_narration",
 }
 # 17_negative_parallelism is report-only, declared once, below.
-_SCORE_STYLE_ONLY = {"60_curly_quotes", "61_hyphen_for_en_dash"}
+_SCORE_STYLE_ONLY = {"60_curly_quotes", "61_hyphen_for_en_dash", "67_nonstandard_spaces"}
+_SCORE_MIN_HITS = {"31_meta_narration": 2}
+_SCORE_EXCESS_ONLY = {"56_boldface": (3, 0.3), "33_inline_header_list": (2, 0.5)}
 _SCORE_REPORT_ONLY = {
     "4_hyphen_cliche", "19_filler_phrases", "22_authority_trope",
     "41_mechanical_alternation", "55_contraction_absence",
@@ -1395,6 +1423,29 @@ def _band(score: float) -> str:
     return "pervasive tells"
 
 
+def _weak_decisive(result: dict, text: str) -> set:
+    weak = set()
+    if "62_invisible_chars" in result and result["62_invisible_chars"]["count"] < 3:
+        weak.add("62_invisible_chars")
+    if "63_placeholder_text" in result and all(
+            re.fullmatch(r"x{3,}", m, re.IGNORECASE)
+            for m in regex_count(text, PLACEHOLDER)):
+        weak.add("63_placeholder_text")
+    return weak
+
+
+def _decisive_families(result: dict, text: str) -> set:
+    keys = {k for k in result if k in _SCORE_DECISIVE} - _weak_decisive(result, text)
+    return {k.split("_", 1)[0] for k in keys}
+
+
+def _is_ui_bold(text: str, m: re.Match) -> bool:
+    inner = m.group(0)[2:-2]
+    return (">" in inner or inner.rstrip().endswith(":")
+            or bool(re.search(BOLD_UI_CONTEXT, text[max(0, m.start() - 24):m.start()],
+                              re.IGNORECASE)))
+
+
 def ai_tell_score(result: dict, text: str, burst: dict, para_mono: dict, punct: dict,
                   readability: dict | None = None) -> dict:
     words = max(count_words(text), 1)
@@ -1405,6 +1456,7 @@ def ai_tell_score(result: dict, text: str, burst: dict, para_mono: dict, punct: 
     rhythm_flags = 0
     # Density counts every hit; diversity counts each catalogue family once.
     counted_families = set()
+    weak = _weak_decisive(result, text)
     for key, val in result.items():
         if key.startswith("_") or not isinstance(val, dict):
             continue
@@ -1412,6 +1464,12 @@ def ai_tell_score(result: dict, text: str, burst: dict, para_mono: dict, punct: 
             continue
         if key in _SCORE_RHYTHM:
             rhythm_flags += 1
+            continue
+        if key in weak:
+            continue
+        if key in _SCORE_EXCESS_ONLY:
+            free, per_hit = _SCORE_EXCESS_ONLY[key]
+            content_load += per_hit * max(0, min(val.get("count", 1), 8) - free)
             continue
         count = min(val.get("count", 1), 5)
         weight = 3.0 if key in _SCORE_DECISIVE else 1.0 if key in _SCORE_SOFT else 1.6
@@ -1453,8 +1511,7 @@ def ai_tell_score(result: dict, text: str, burst: dict, para_mono: dict, punct: 
     scored = {int(k.split("_", 1)[0]) for k in result
               if not k.startswith("_") and k not in _SCORE_REPORT_ONLY
               and k not in _SCORE_STYLE_ONLY and k.split("_", 1)[0].isdigit()}
-    decisive_hits = len({k.split("_", 1)[0] for k in result
-                         if k in _SCORE_DECISIVE})
+    decisive_hits = len(_decisive_families(result, text))
     thin = score_confidence(words, len(scored))["confidence"] in ("none", "low")
     if decisive_hits >= 2:
         # Two distinct decisive families corroborate each other.
@@ -1529,7 +1586,7 @@ def samples(text: str, pattern: str, flags: int = re.IGNORECASE, k: int = MAX_SA
     return out
 
 
-_FENCE_OPEN = re.compile(r"^\s*(```|~~~)")
+_FENCE_OPEN = re.compile(r"^[ ]{0,3}(`{3,}|~{3,})([^\n]*)$")
 _INLINE_CODE = re.compile(r"`[^`\n]+`")
 
 
@@ -1545,22 +1602,146 @@ def strip_markdown_furniture(text: str) -> str:
 
 
 # ----------------------------------------------------------- pre-scan cleanup
-def strip_code(text: str) -> str:
+def _map_code(text: str, replace) -> str:
+    """Apply one replacement to each recognized Markdown code span."""
     out = []
     fence = None
+    indented = False
+    blank_before = True
     for line in text.split("\n"):
         m = _FENCE_OPEN.match(line)
-        if fence is None and m:
-            fence = m.group(1)
-            out.append(" " * len(line))
-        elif fence is not None:
-            out.append(" " * len(line))
-            if line.strip() == fence or line.strip().startswith(fence):
+        if fence is not None:
+            out.append(replace(line))
+            if m and m[1][0] == fence[0] and len(m[1]) >= len(fence) and not m[2].strip():
                 fence = None
+        elif m and (m[1][0] != '`' or '`' not in m[2]):
+            fence = m.group(1)
+            out.append(replace(line))
+        elif ((blank_before or indented) and line.startswith(('    ', '\t'))
+              or indented and not line.strip()):
+            indented = True
+            out.append(replace(line))
         else:
+            if line.strip():
+                indented = False
             out.append(line)
+        blank_before = not line.strip()
     blanked = "\n".join(out)
-    return _INLINE_CODE.sub(lambda m: " " * len(m.group(0)), blanked)
+    return _INLINE_CODE.sub(lambda m: replace(m.group(0)), blanked)
+
+
+def strip_code(text: str) -> str:
+    return _map_code(text, lambda span: " " * len(span))
+
+
+_TEX_TOKEN = re.compile(r"%[^\n]*|\\(?:begin|end)\{[^{}]*\}|"
+                        r"\\verb\*?[^A-Za-z\s]|\\[A-Za-z@]+\*?|\\[^A-Za-z]|\$\$?")
+_TEX_PARAGRAPH = re.compile(r"\n[ \t]*\n")
+_TEX_LITERAL_ENVS = {"verbatim", "verbatim*", "Verbatim", "lstlisting", "minted",
+                     "equation", "equation*", "align", "align*", "alignat", "alignat*",
+                     "gather", "gather*", "multline", "multline*", "displaymath", "math",
+                     "eqnarray", "eqnarray*", "tikzpicture"}
+_TEX_ARGUMENTS = {"cite", "citep", "citet", "citeauthor", "citeyear", "parencite",
+                  "textcite", "autocite", "label", "ref", "eqref", "pageref", "url",
+                  "href", "includegraphics", "input", "include", "bibliography",
+                  "bibliographystyle", "addbibresource"}
+
+
+def _tex_group_end(text: str, start: int) -> int:
+    opening = text[start]
+    closing = "}" if opening == "{" else "]"
+    depth, i = 1, start + 1
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i] == opening:
+            depth += 1
+        elif text[i] == closing:
+            depth -= 1
+            if not depth:
+                return i + 1
+        i += 1
+    return len(text)
+
+
+def _map_latex(text: str, replace) -> str:
+    """Protect common TeX syntax without executing macros or reading includes.
+
+    ponytail: this is a bounded lexical view, not a TeX interpreter. Custom
+    macros/environments need a real parser if their rendered prose must be read.
+    """
+    out, end, limit, missed = [], 0, -1, {}
+    document = re.search(r"(?m)^[ \t]*\\begin\{document\}", text)
+    if document:
+        end = document.end()
+        out.append(replace(text[:end]))
+    for m in _TEX_TOKEN.finditer(text):
+        if m.start() < end:
+            continue
+        token, stop = m[0], m.end()
+        if token.startswith("\\begin{") and token[7:-1] in _TEX_LITERAL_ENVS:
+            closing = "\\end{" + token[7:-1] + "}"
+            found = text.find(closing, stop)
+            stop = len(text) if found < 0 else found + len(closing)
+        elif re.fullmatch(r"\\verb\*?[^A-Za-z\s]", token):
+            found = text.find(token[-1], stop)
+            stop = len(text) if found < 0 else found + 1
+        elif token in ("\\lstinline", "\\lstinline*", "\\mintinline"):
+            while stop < len(text) and text[stop].isspace():
+                stop += 1
+            if stop < len(text) and text[stop] == "[":
+                stop = _tex_group_end(text, stop)
+            if token == "\\mintinline":
+                while stop < len(text) and text[stop].isspace():
+                    stop += 1
+                if stop < len(text) and text[stop] == "{":
+                    stop = _tex_group_end(text, stop)
+            while stop < len(text) and text[stop].isspace():
+                stop += 1
+            if stop < len(text):
+                if text[stop] == "{":
+                    stop = _tex_group_end(text, stop)
+                else:
+                    found = text.find(text[stop], stop + 1)
+                    stop = len(text) if found < 0 else found + 1
+        elif token in ("$", "$$", "\\(", "\\["):
+            closing = {"\\(": "\\)", "\\[": "\\]"}.get(token, token)
+            # TeX math cannot span a paragraph break, so an unclosed opener hides only itself.
+            if limit < stop:
+                para = _TEX_PARAGRAPH.search(text, stop)
+                limit = para.start() if para else len(text)
+            # A closer missing from this paragraph stays missing for every later opener in it.
+            found = -1 if missed.get(closing) == limit else text.find(closing, stop, limit)
+            while found >= 0:
+                back = found
+                while back > stop and text[back - 1] == "\\":
+                    back -= 1
+                if (found - back) % 2 == 0:
+                    break
+                found = text.find(closing, found + len(closing), limit)
+            if found < 0:
+                missed[closing] = limit
+            else:
+                stop = found + len(closing)
+        elif token == "\\end{document}":
+            stop = len(text)
+        elif token.startswith("\\"):
+            command = token[1:].rstrip("*")
+            groups = 2 if command in {"newcommand", "renewcommand", "providecommand", "DeclareRobustCommand"} else 1 if command in _TEX_ARGUMENTS else 0
+            while groups:
+                start = stop
+                while start < len(text) and text[start].isspace():
+                    start += 1
+                if start >= len(text) or text[start] not in "[{":
+                    break
+                stop = _tex_group_end(text, start)
+                if text[start] == "{":
+                    groups -= 1
+        out.extend((text[end:m.start()], replace(text[m.start():stop])))
+        end = stop
+    out.append(text[end:])
+    return "".join(out)
 
 
 _SCAN_CAP = 262144
@@ -1574,13 +1755,23 @@ def _reading_order(name: str) -> tuple:
 
 
 # ------------------------------------------------------------------ main scan
-def scan(raw_text: str) -> dict:
+def scan(raw_text: str, syntax: str = "markdown") -> dict:
     result: dict = {}
     # One window for every layer.
     capped = raw_text[:_SCAN_CAP]
+    # Non-whitespace markers avoid turning hidden code into stray whitespace.
+    # Keep line boundaries, but exclude code from character repair advice too.
+    mapper = _map_latex if syntax == "latex" else _map_code
+    prose_chars = mapper(capped, lambda span: "|CODE|")
+    prose = mapper(capped, lambda span: re.sub(r"[^\n]", " ", span))
+    if syntax == "latex":
+        prose = re.sub(r"[{}]", " ", prose)
     text, evasion_defused = defuse_evasion(
-        strip_markdown_furniture(strip_quoted_spans(strip_code(raw_text[:_SCAN_CAP])))
+        strip_markdown_furniture(strip_quoted_spans(prose))
     )
+    unfolded = text
+    text = text.replace("’", "'")
+    text = re.sub(r"(?<=\S)[ \t\xa0]{2,}(?=\S)|(?<=\S)[\t\xa0](?=\S)", " ", text)
 
     simple = [
         ("16_ing_tail", ING_TAIL, "Superficial -ing tail clauses"),
@@ -1602,6 +1793,7 @@ def scan(raw_text: str) -> dict:
         ("4_hyphen_cliche", HYPHEN_CLICHE, "Hyphenated cliché"),
         ("22_authority_trope", AUTHORITY_TROPE, "Persuasive authority trope"),
         ("31_signposting", SIGNPOSTING, "Signposting"),
+        ("31_meta_narration", META_NARRATION, "Text narrating itself"),
         ("32_catalog_leadin", CATALOG_LEADIN, "Cataloguing lead-in"),
         ("32_catalog_pivot", CATALOG_PIVOT, "Cataloguing pivot"),
         ("20_empty_pivot_phrase", EMPTY_PIVOT, "Empty pivot phrase"),
@@ -1633,12 +1825,18 @@ def scan(raw_text: str) -> dict:
 
     flags_re = re.IGNORECASE
     for key, pattern, label in simple:
-        matches = regex_count(text, pattern, flags_re)
+        src = unfolded if key == "60_curly_quotes" else text
+        matches = regex_count(src, pattern, flags_re)
+        if key == "56_boldface":
+            matches = [m.group(0) for m in re.finditer(pattern, src, flags_re)
+                       if not _is_ui_bold(src, m)]
+        if len(matches) < _SCORE_MIN_HITS.get(key, 1):
+            matches = []
         if matches:
             result[key] = {
                 "label": label,
                 "count": len(matches),
-                "samples": samples(text, pattern, flags_re),
+                "samples": samples(src, pattern, flags_re),
             }
 
     emojis = EMOJI.findall(text)
@@ -1731,7 +1929,7 @@ def scan(raw_text: str) -> dict:
             "samples": stacked[:MAX_SAMPLES],
         }
 
-    invisible = detect_invisible_chars(capped)
+    invisible = detect_invisible_chars(prose_chars)
     if invisible["count"]:
         result["62_invisible_chars"] = {
             "label": "Invisible / zero-width characters (strip)",
@@ -1739,7 +1937,7 @@ def scan(raw_text: str) -> dict:
             "samples": _labelled_samples(invisible["chars"]),
         }
 
-    nbsp = detect_nonstandard_spaces(capped)
+    nbsp = detect_nonstandard_spaces(prose_chars)
     if nbsp["count"]:
         result["67_nonstandard_spaces"] = {
             "label": "Non-standard spaces (normalize to U+0020)",
@@ -1747,7 +1945,7 @@ def scan(raw_text: str) -> dict:
             "samples": _labelled_samples(nbsp["chars"]),
         }
 
-    trailing = detect_trailing_whitespace(capped)
+    trailing = detect_trailing_whitespace(prose_chars)
     if trailing["artifact"]:
         tsamples: list[str] = []
         if trailing["leading_whitespace"]:
@@ -1764,7 +1962,7 @@ def scan(raw_text: str) -> dict:
             "samples": tsamples,
         }
 
-    rules = detect_decorative_rules(capped)
+    rules = detect_decorative_rules(prose_chars)
     if rules:
         result["70_decorative_rules"] = {
             "label": "Decorative horizontal rules",
@@ -1822,7 +2020,7 @@ def scan(raw_text: str) -> dict:
             ],
         }
 
-    homoglyphs = detect_homoglyphs(raw_text)
+    homoglyphs = detect_homoglyphs(prose_chars)
     if homoglyphs:
         result["66_homoglyphs"] = {
             "label": "Homoglyph / mixed-script confusables (fold to ASCII)",
@@ -2019,6 +2217,8 @@ def extract_office_text(path: str) -> str:
     if not wanted:
         return ""
     epub = ext == ".epub"
+    spreadsheet = ext in {".xlsx", ".xlsm"}
+    shared_strings = []
     out: list = []
     with zipfile.ZipFile(path) as z:
         names = [n for n in z.namelist() if any(w in n for w in wanted)]
@@ -2045,8 +2245,67 @@ def extract_office_text(path: str) -> str:
             except KeyError:
                 continue
             buf: list = []
+            if ext in {".docx", ".docm"}:
+                # ponytail: explicit code styles only; no Word style-cascade
+                # interpreter. Untagged code still needs editorial judgment.
+                w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+                code_styles = {"code", "sourcecode", "codeblock", "codechar", "htmlpreformatted"}
+                for el in root.iter():
+                    if el.tag not in {w + "p", w + "r"}:
+                        continue
+                    props = el.find(w + ("pPr" if el.tag == w + "p" else "rPr"))
+                    if props is None:
+                        continue
+                    style = props.find(w + ("pStyle" if el.tag == w + "p" else "rStyle"))
+                    if style is not None and re.sub(r"\s+", "", style.get(w + "val", "")).lower() in code_styles:
+                        for t in el.iter(w + "t"):
+                            t.text = " "
             if epub:
                 _epub_text(root, buf)
+            elif spreadsheet:
+                if name == "xl/sharedStrings.xml":
+                    shared_strings = ["".join(el.text or "" for el in si.iter()
+                                             if _local(el.tag) == "t")
+                                      for si in root if _local(si.tag) == "si"]
+                    continue
+                for cell in root.iter():
+                    if _local(cell.tag) != "c":
+                        continue
+                    kind = cell.get("t")
+                    value = next((el.text or "" for el in cell
+                                  if _local(el.tag) == "v"), "")
+                    if kind == "s":
+                        try:
+                            index = int(value)
+                        except ValueError:
+                            continue
+                        if not 0 <= index < len(shared_strings):
+                            continue
+                        value = shared_strings[index]
+                    elif kind == "inlineStr":
+                        value = "".join(el.text or "" for el in cell.iter()
+                                        if _local(el.tag) == "t")
+                    elif kind != "str":
+                        continue
+                    if value:
+                        buf.extend((value, "\n"))
+            elif ext in {".odt", ".odp", ".ods"}:
+                space_budget = _ZIP_MEMBER_CAP
+                for el in root.iter():
+                    tag = _local(el.tag)
+                    if tag == "s":
+                        count = next((v for k, v in el.attrib.items() if _local(k) == "c"), "1")
+                        try:
+                            count = min(max(int(count), 1), space_budget)
+                        except ValueError:
+                            count = min(1, space_budget)
+                        el.text = " " * count
+                        space_budget -= count
+                    elif tag in {"tab", "line-break"}:
+                        el.text = "\t" if tag == "tab" else "\n"
+                for el in root.iter():
+                    if _local(el.tag) in {"p", "h"}:
+                        buf.extend(("".join(el.itertext()), "\n"))
             else:
                 for el in root.iter():
                     tag = _local(el.tag)
@@ -2102,12 +2361,20 @@ def extract_notebook_text(path: str) -> str:
             nb = json.load(f)
     except (OSError, ValueError):
         return ""
+    if not isinstance(nb, dict) or not isinstance(nb.get("cells", []), list):
+        return ""
     out = []
     for cell in nb.get("cells", []):
+        if not isinstance(cell, dict):
+            return ""
         if cell.get("cell_type") != "markdown":
             continue
         src = cell.get("source", "")
-        out.append("".join(src) if isinstance(src, list) else str(src))
+        if isinstance(src, list) and all(isinstance(part, str) for part in src):
+            src = "".join(src)
+        if not isinstance(src, str):
+            return ""
+        out.append(src)
     return re.sub(r"\n{3,}", "\n\n", "\n\n".join(out)).strip()
 
 
@@ -2205,16 +2472,18 @@ def main() -> int:
     if not text.strip():
         print(json.dumps({"error": "empty input"}), file=sys.stderr)
         return 1
+    syntax = "latex" if paths and os.path.splitext(paths[0])[1].lower() == ".tex" else "markdown"
     if "--clean" in flags:
-        cleaned = clean_text(text)
+        cleaned = clean_text(text, syntax=syntax)
         # A file that ended in a newline still should.
-        if text.endswith("\n"):
+        if text.endswith("\n") and not cleaned.endswith("\n"):
             cleaned += "\n"
         sys.stdout.write(cleaned.replace("\n", newline) if newline != "\n" else cleaned)
         return 0
-    result = scan(text)
+    result = scan(text, syntax=syntax)
     if "--ci" in flags:
-        result["_metrics"].update(score_interval(text))
+        interval_text = _map_latex(text, lambda span: " ") if syntax == "latex" else text
+        result["_metrics"].update(score_interval(interval_text))
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0
 
