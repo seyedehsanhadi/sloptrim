@@ -2,6 +2,20 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.8] - 2026-11-30
+
+### Fixed
+
+- One stray zero-width character, a bare `xxx` or one non-breaking space no longer adds up to 26 points to clean text. 0.9.7 kept them out of the 45 floor, but they still counted toward the score. Across 530 one-character changes to 53 human texts, no score now moves by more than 5.
+- Bold UI labels such as `**Settings > Privacy**`, `**Note:**` or "click **Save**" no longer score. Other bold counts from the fourth span, so bold-heavy AI text still scores.
+
+### Added
+
+- Text that narrates itself ("In this article we'll explore", "To recap", "As we've seen", "In the next section") is flagged from two hits.
+- The guard sees prose files written through `Bash`: redirects, heredocs, `tee`, `cp`, `mv` and scripts. It runs in the background, so Bash calls never wait for it, and speaks only when a file is flagged.
+- A structure step in the rewrite: cut an intro that previews and a close that recaps, turn mid-essay bullets into prose, vary paragraph length. Clean text only loses the flagged spans.
+- Dependabot keeps the GitHub Actions current.
+
 ## [0.9.7] - 2026-11-10
 
 ### Fixed
@@ -135,6 +149,7 @@ First public release. Pre-1.0 interfaces and score calibration may still change.
 - English prose is the supported scope. PDF and RTF are logged but not read, and
   files written through shell commands do not pass saved-file hooks.
 
+[0.9.8]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.8
 [0.9.7]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.7
 [0.9.6]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.6
 [0.9.5]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.5

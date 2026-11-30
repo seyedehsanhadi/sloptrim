@@ -92,6 +92,10 @@ TAILING_NEG = r",\s+no (?:guessing|waste|wasted motion|hassle|fluff|stress|jargo
 # -------------------------------------------------------- formatting patterns
 BOLD = r"\*\*[^*\n]{1,60}\*\*"
 
+BOLD_UI_CONTEXT = (
+    r"(?:click|press|tap|select|choose|open|hit|tick|enable|disable|under|via|"
+    r"(?:in|on|from|to) the)\s+(?:on\s+)?(?:the\s+)?$"
+)
 INLINE_HEADER = r"(?:^|\n)[ \t*\-]*\*\*[^*]+(?::\*\*|\*\*[ \t]*:)"
 
 TITLE_CASE_HEADING = re.compile(
@@ -175,6 +179,13 @@ SIGNPOSTING = (
     r"here'?s the rundown|we'?ll get to (?:that|this) in a moment|first, some context|"
     r"before we begin|what follows is|let'?s take a (?:closer )?look|"
     r"(?:are you )?ready to dive in(?:to)?)\b"
+)
+
+META_NARRATION = (
+    r"\b(?:in this (?:article|post|guide|tutorial),? (?:we|i)(?:'ll| will)|"
+    r"this (?:post|article|guide|tutorial) (?:walks through|explores|covers)|"
+    r"to recap|as we'?ve seen|as we have seen|in the next section|"
+    r"as mentioned (?:earlier|above)|now that we(?:'ve| have) covered)\b"
 )
 
 CATALOG_LEADIN = (
@@ -1372,10 +1383,12 @@ _SCORE_STRONG = {
 # scoring loop tests the demoted sets first. Only rules that can score belong here.
 _SCORE_SOFT = {
     "37_transition_cluster", "57_emojis", "2_model_dialect",
-    "23_editorial_interjection",
+    "23_editorial_interjection", "31_meta_narration",
 }
 # 17_negative_parallelism is report-only, declared once, below.
-_SCORE_STYLE_ONLY = {"60_curly_quotes", "61_hyphen_for_en_dash"}
+_SCORE_STYLE_ONLY = {"60_curly_quotes", "61_hyphen_for_en_dash", "67_nonstandard_spaces"}
+_SCORE_MIN_HITS = {"31_meta_narration": 2}
+_SCORE_EXCESS_ONLY = {"56_boldface": (3, 0.3), "33_inline_header_list": (2, 0.5)}
 _SCORE_REPORT_ONLY = {
     "4_hyphen_cliche", "19_filler_phrases", "22_authority_trope",
     "41_mechanical_alternation", "55_contraction_absence",
@@ -1410,15 +1423,27 @@ def _band(score: float) -> str:
     return "pervasive tells"
 
 
-def _decisive_families(result: dict, text: str) -> set:
-    keys = {k for k in result if k in _SCORE_DECISIVE}
-    if "62_invisible_chars" in keys and result["62_invisible_chars"]["count"] < 3:
-        keys.discard("62_invisible_chars")
-    if "63_placeholder_text" in keys and all(
+def _weak_decisive(result: dict, text: str) -> set:
+    weak = set()
+    if "62_invisible_chars" in result and result["62_invisible_chars"]["count"] < 3:
+        weak.add("62_invisible_chars")
+    if "63_placeholder_text" in result and all(
             re.fullmatch(r"x{3,}", m, re.IGNORECASE)
             for m in regex_count(text, PLACEHOLDER)):
-        keys.discard("63_placeholder_text")
+        weak.add("63_placeholder_text")
+    return weak
+
+
+def _decisive_families(result: dict, text: str) -> set:
+    keys = {k for k in result if k in _SCORE_DECISIVE} - _weak_decisive(result, text)
     return {k.split("_", 1)[0] for k in keys}
+
+
+def _is_ui_bold(text: str, m: re.Match) -> bool:
+    inner = m.group(0)[2:-2]
+    return (">" in inner or inner.rstrip().endswith(":")
+            or bool(re.search(BOLD_UI_CONTEXT, text[max(0, m.start() - 24):m.start()],
+                              re.IGNORECASE)))
 
 
 def ai_tell_score(result: dict, text: str, burst: dict, para_mono: dict, punct: dict,
@@ -1431,6 +1456,7 @@ def ai_tell_score(result: dict, text: str, burst: dict, para_mono: dict, punct: 
     rhythm_flags = 0
     # Density counts every hit; diversity counts each catalogue family once.
     counted_families = set()
+    weak = _weak_decisive(result, text)
     for key, val in result.items():
         if key.startswith("_") or not isinstance(val, dict):
             continue
@@ -1438,6 +1464,12 @@ def ai_tell_score(result: dict, text: str, burst: dict, para_mono: dict, punct: 
             continue
         if key in _SCORE_RHYTHM:
             rhythm_flags += 1
+            continue
+        if key in weak:
+            continue
+        if key in _SCORE_EXCESS_ONLY:
+            free, per_hit = _SCORE_EXCESS_ONLY[key]
+            content_load += per_hit * max(0, min(val.get("count", 1), 8) - free)
             continue
         count = min(val.get("count", 1), 5)
         weight = 3.0 if key in _SCORE_DECISIVE else 1.0 if key in _SCORE_SOFT else 1.6
@@ -1761,6 +1793,7 @@ def scan(raw_text: str, syntax: str = "markdown") -> dict:
         ("4_hyphen_cliche", HYPHEN_CLICHE, "Hyphenated cliché"),
         ("22_authority_trope", AUTHORITY_TROPE, "Persuasive authority trope"),
         ("31_signposting", SIGNPOSTING, "Signposting"),
+        ("31_meta_narration", META_NARRATION, "Text narrating itself"),
         ("32_catalog_leadin", CATALOG_LEADIN, "Cataloguing lead-in"),
         ("32_catalog_pivot", CATALOG_PIVOT, "Cataloguing pivot"),
         ("20_empty_pivot_phrase", EMPTY_PIVOT, "Empty pivot phrase"),
@@ -1794,6 +1827,11 @@ def scan(raw_text: str, syntax: str = "markdown") -> dict:
     for key, pattern, label in simple:
         src = unfolded if key == "60_curly_quotes" else text
         matches = regex_count(src, pattern, flags_re)
+        if key == "56_boldface":
+            matches = [m.group(0) for m in re.finditer(pattern, src, flags_re)
+                       if not _is_ui_bold(src, m)]
+        if len(matches) < _SCORE_MIN_HITS.get(key, 1):
+            matches = []
         if matches:
             result[key] = {
                 "label": label,

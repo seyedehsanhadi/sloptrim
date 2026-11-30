@@ -274,6 +274,25 @@ for hook in activate tracker guard stats; do
 done
 [ "$crashed" -eq 0 ]; check "no hook exits nonzero on malformed input" $?
 
+BW="$(topath "$(mktemp -d)")"
+mkdir -p "$BW/sub"
+cp "$SLOP" "$BW/fresh.md"
+cp "$SLOP" "$BW/old.md"
+node -e 'const t=new Date(Date.now()-36e5);fs=require("fs");fs.utimesSync(process.argv[1],t,t)' "$BW/old.md"
+bash_guard() { node -e 'process.stdout.write(JSON.stringify({tool_name:"Bash",cwd:process.argv[1],tool_input:{command:process.argv[2]}}))' "$BW" "$1" | node "$REPO/hooks/sloptrim-guard.js" 2>&1; }
+grep -q '"matcher": "Bash"' "$REPO/.claude-plugin/plugin.json" && grep -q '"asyncRewake": true' "$REPO/.claude-plugin/plugin.json"; check "Bash route runs in the background and wakes Claude" $?
+node -e 'process.stdout.write(JSON.stringify({tool_name:"Bash",cwd:process.argv[1],tool_input:{command:"cat > fresh.md <<EOF"}}))' "$BW" | node "$REPO/hooks/sloptrim-guard.js" >/dev/null 2>&1; [ $? -eq 2 ]; check "Bash route reports a flag with exit code 2" $?
+out="$(bash_guard 'cat > fresh.md <<EOF')"
+echo "$out" | grep -q "sloptrim: fresh.md"; check "guard scores a prose file named in a Bash command" $?
+out="$(bash_guard 'cd sub && echo hi > "my doc.md"')"
+echo "$out" | grep -q "sloptrim: fresh.md"; check "guard sweeps the working directory when a Bash command names no resolvable prose file" $?
+out="$(bash_guard 'cat old.md')"
+[ -z "$out" ]; check "guard ignores a Bash read of an old prose file" $?
+out="$(bash_guard 'ls')"
+[ -z "$out" ]; check "guard stays silent on a Bash command with no prose file" $?
+out="$(bash_guard 'echo hi > out.json')"
+[ -z "$out" ]; check "guard ignores a Bash write to a non-prose file" $?
+
 echo
 echo "hook tests: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

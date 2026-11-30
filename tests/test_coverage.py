@@ -175,20 +175,19 @@ def test_a_broken_notebook_does_not_raise(tmp_path):
 
 
 # ------------------------------------------------------ known uncovered route
-def test_the_shell_route_is_uncovered_and_documented():
+def test_the_shell_route_is_covered_and_its_limits_documented():
     """A file written by a shell command reaches disk without passing Write or
-    Edit, so the guard never fires on it. The contract still applies to whoever
-    composed the text, so this is a gap in the second layer only. It is recorded
-    rather than fixed: matching Bash would mean parsing shell to guess which
-    paths a command writes, and guessing wrong in either direction is worse than
-    the gap.
+    Edit. The guard matches Bash and checks prose files the command names, or
+    sweeps the working folder, keeping only files changed in the last 60 s, so
+    it never has to guess from shell syntax alone what a command wrote.
     """
     matchers = "|".join(g.get("matcher", "") for g in HOOKS["PostToolUse"])
-    assert "Bash" not in matchers
+    assert "Bash" in matchers
+    assert "shellWrites" in GUARD
     doc = io.open(REPO / "README.md", encoding="utf-8").read()
-    assert "Bash" in doc, (
-        "the guard never fires on a file written by a shell command. That gap is "
-        "only honest if the README says so")
+    assert "60 s" in doc, (
+        "the shell route only sees recent files near the working folder. That "
+        "limit is only honest if the README says so")
 
 
 def test_pdf_and_rtf_are_declared_out_of_scope():

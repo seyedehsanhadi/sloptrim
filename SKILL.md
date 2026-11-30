@@ -8,7 +8,7 @@ description: >-
   local detector, preserves numbers, names and citations, and rebuilds toward a
   human voice rather than a flat husk. Mode-aware, so it never fabricates voice
   on factual content.
-version: 0.9.7
+version: 0.9.8
 license: Apache-2.0
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 argument-hint: The text to trim, or a file path
@@ -16,7 +16,7 @@ argument-hint: The text to trim, or a file path
 
 # Sloptrim
 
-Trims AI slop from text. Works a catalogue of 71 patterns: 62 machine-checked by `scripts/detect.py`, 9 requiring semantic judgment during the rewrite. Of the 62, 50 can move the score; the rest are reported as writing advice and count for nothing. Mode-aware so it does not invent voice on factual content. Preserves facts. Rebuilds the cleaned text toward a selectable human-voice **style profile** so it does not read as a sterile de-AI'd husk.
+Trims AI slop from text. Works a catalogue of 71 patterns: 62 machine-checked by `scripts/detect.py`, 9 requiring semantic judgment during the rewrite. Of the 62, 48 can move the score; the rest are reported as writing advice and count for nothing. Mode-aware so it does not invent voice on factual content. Preserves facts. Rebuilds the cleaned text toward a selectable human-voice **style profile** so it does not read as a sterile de-AI'd husk.
 
 ## Silence
 
@@ -51,11 +51,12 @@ If the user names a style or pastes a writing sample, that wins (see *Matching t
 3. **Run `scripts/detect.py`** and tier the pass to `_metrics.ai_tell_score`: `clean` (≤20) - character scrub and flagged spans only, do NOT rewrite (a human-first draft keeps its voice); `light tells` (21-40) - targeted edits plus rhythm repair; `mixed` and above - full rewrite toward the style profile.
 4. **Identify remaining patterns** that require semantic judgment. Pattern names and category map are below. Read `references/patterns.md` when you need the precise Before/After examples for any pattern.
 5. **Note critical content to preserve:** numbers, proper nouns, hyphenated technical terms, citations, units, dates. Then note the things an entity list does not hold, from *Critical content preservation* below: which claims are attributed and which are the writer's own, which are hedged, which figures belong to which nouns, every placeholder, and the input word count you may not exceed.
-6. **Produce a draft rewrite** toward the chosen style profile.
-7. **Anti-sterility self-audit loop** - internal, never printed: re-run `python "$DETECT"` on the draft; ask what still reads as AI, and whether it over-flattened (`length_cv` < 0.35, uniform paragraphs, `readability_uniform` true, contractions gone in drastic mode - a flat husk reads as machine-made just as fast as slop). Fix only the offending spans; cap at two loops; accept at `clean`/`light tells` and not over-flattened. Check the other direction in the same pass: count the words. Past 1.25x the input you have written new material, and no score justifies keeping it.
-8. **Verify:** every fact preserved, no fabricated dates / quotes / sources, and every unusual word is correct for the domain (a real but wrong word is worse than a typo). Then re-read for the failures in *Critical content preservation*: no attribution added or removed, no last hedge cut, no criticism reading as praise, every figure still on its own noun, every ranking and simultaneous event retained, every placeholder untouched, and the word count inside 1.25x.
-9. **Scrub the output:** re-run `python "$DETECT"` on the final text. Resolve unintended `invisible_chars`, `nonstandard_spaces`, `homoglyphs`, and stray whitespace in prose. `python "$DETECT" --clean` removes these outside recognized Markdown code spans. Preserve functional Unicode, code examples, and verbatim quotations; never alter meaningful characters just to reach zero. For an intentional character the detector cannot distinguish, retain it and explain the exception only when the user requests a report.
-10. **Output the final text, and only the final text** (see *Silence*).
+6. **Fix the structure** (`light tells` and above; in `clean`, only cut the spans detect.py flags as `31_meta_narration`, `38_compulsive_conclusion` or `39_generic_positive_end` and move nothing else, so a human draft keeps its shape): cut an intro that previews the piece and a close that recaps it; turn mid-essay bullet lists into prose; vary paragraph length so at least one is under half the average; break any list of exactly three into two, four or prose; never mirror the opening in the close. Keep every relationship (*Critical content preservation*) and stay inside 1.25x.
+7. **Produce a draft rewrite** toward the chosen style profile.
+8. **Anti-sterility self-audit loop** - internal, never printed: re-run `python "$DETECT"` on the draft; ask what still reads as AI, and whether it over-flattened (`length_cv` < 0.35, uniform paragraphs, `readability_uniform` true, contractions gone in drastic mode - a flat husk reads as machine-made just as fast as slop). Fix only the offending spans; cap at two loops; accept at `clean`/`light tells` and not over-flattened. Check the other direction in the same pass: count the words. Past 1.25x the input you have written new material, and no score justifies keeping it.
+9. **Verify:** every fact preserved, no fabricated dates / quotes / sources, and every unusual word is correct for the domain (a real but wrong word is worse than a typo). Then re-read for the failures in *Critical content preservation*: no attribution added or removed, no last hedge cut, no criticism reading as praise, every figure still on its own noun, every ranking and simultaneous event retained, every placeholder untouched, and the word count inside 1.25x.
+10. **Scrub the output:** re-run `python "$DETECT"` on the final text. Resolve unintended `invisible_chars`, `nonstandard_spaces`, `homoglyphs`, and stray whitespace in prose. `python "$DETECT" --clean` removes these outside recognized Markdown code spans. Preserve functional Unicode, code examples, and verbatim quotations; never alter meaningful characters just to reach zero. For an intentional character the detector cannot distinguish, retain it and explain the exception only when the user requests a report.
+11. **Output the final text, and only the final text** (see *Silence*).
 
 ## Style profiles
 

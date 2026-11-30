@@ -25,6 +25,36 @@ const NOTEBOOK_EXT = new Set(['.ipynb']);
 module.exports = { PROSE_EXT, OFFICE_EXT, NOTEBOOK_EXT, BINARY_PROSE };
 if (require.main !== module) return;
 
+const SHELL_RUN = /\b(?:node|python3?|py|bash|sh|zsh|ruby|perl|php|pwsh|powershell|deno|bun|make|pandoc)\b|\.\/|\$/;
+function shellWrites(command, cwd) {
+  const exts = [...PROSE_EXT, ...OFFICE_EXT, ...NOTEBOOK_EXT].map((e) => e.slice(1));
+  const named = command.match(new RegExp('[^\\s"\'<>|;&()=,]+\\.(?:' + exts.join('|') + ')(?![\\w.-])', 'gi')) || [];
+  if (!named.length && !SHELL_RUN.test(command)) return [];
+  const start = Date.now();
+  const age = (p) => {
+    try { const s = fs.statSync(p); return s.isFile() ? start - s.mtimeMs : Infinity; } catch (e) { return Infinity; }
+  };
+  const fresh = (p) => age(p) < 60000;
+  const resolved = named.map((n) => path.resolve(cwd, n));
+  const hits = resolved.filter(fresh);
+  if (hits.length) return hits;
+  if (!SHELL_RUN.test(command) && resolved.some((p) => age(p) < Infinity)) return [];
+  let seen = 0;
+  const walk = (dir, depth) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+    for (const e of entries) {
+      if (++seen > 1000 || Date.now() - start > 15) return;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (depth < 3 && e.name !== 'node_modules' && e.name !== '.git') walk(p, depth + 1);
+      } else if (exts.includes(path.extname(e.name).slice(1).toLowerCase()) && fresh(p)) hits.push(p);
+    }
+  };
+  walk(cwd, 0);
+  return hits;
+}
+
 const mode = readMode();
 if (mode === 'off' || mode === 'lite') process.exit(0);
 
@@ -42,8 +72,9 @@ if (!filePath) {
     .map((m) => m[1].trim());
   const moves = [...patch.matchAll(/^\*\*\* Move to:\s*(.+?)\s*$/gm)]
     .map((m) => m[1].trim());
+  const found = input.tool_name === 'Bash' ? shellWrites(patch, path.resolve(typeof input.cwd === 'string' ? input.cwd : process.cwd())) : paths.concat(moves);
   // Bound the fan-out of one patch.
-  const changed = [...new Set(paths.concat(moves))].slice(0, 16);
+  const changed = [...new Set(found)].slice(0, 16);
   if (!changed.length) process.exit(0);
   const { spawnSync } = require('child_process');
   const contexts = [];
@@ -59,6 +90,10 @@ if (!filePath) {
       const context = parsed.hookSpecificOutput && parsed.hookSpecificOutput.additionalContext;
       if (context) contexts.push(context);
     } catch (e) { /* a clean file produces no output */ }
+  }
+  if (contexts.length && input.tool_name === 'Bash') {
+    process.stderr.write(contexts.join('\n'));
+    process.exit(2);
   }
   if (contexts.length) process.stdout.write(JSON.stringify({
     hookSpecificOutput: {
