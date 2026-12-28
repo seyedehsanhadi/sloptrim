@@ -16,7 +16,7 @@ Python standard library only, no network, no model. Prose only, never code.
 [![Version](https://img.shields.io/badge/version-0.9.8-blue)](CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE.txt)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-blue)](scripts/detect.py)
-[![Tests](https://img.shields.io/badge/tests-369-blue)](tests/)
+[![Tests](https://img.shields.io/badge/tests-382-blue)](tests/)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue)](scripts/detect.py)
 
 [Install](#install) &middot; [What it does](#what-it-does) &middot; [Measured](#measured) &middot; [Limits](#what-it-cannot-do) &middot; [Patterns](references/patterns.md) &middot; [Ethics](ETHICS.md)
@@ -85,7 +85,7 @@ because they are typographic habits.
 | Formats | 20, including `.docx`, `.pptx`, `.xlsx`, OpenDocument, `.epub`, `.ipynb`, LaTeX; the first 262,144 characters of extracted prose is scored |
 | Runs in | Claude Code, on save. Other agents via `/sloptrim init`, which writes the contract to `AGENTS.md`, and `.cursor/rules/` |
 | Needs | Node for the hooks, Python 3.9 or newer for the detector, nothing else |
-| Suite | 279 Python tests and 90 hook checks, with CI configured for Linux, Windows and macOS, against Python 3.9 and 3.13 (macOS on 3.13) |
+| Suite | 292 Python tests and 90 hook checks, with CI configured for Linux, Windows and macOS, against Python 3.9 and 3.13 (macOS on 3.13) |
 | Does not see | A file a `Bash` command writes more than 60 s into its run, or more than 3 folders below the working folder when the command does not name it |
 | Context cost | About 1,400 tokens at session start and for each subagent in `full` (1,120 in `lite`, 1,415 in `strict`), plus a one-line reminder per prompt. `SLOPTRIM_MODE=off` makes it zero for a run |
 
@@ -118,16 +118,16 @@ separately. AUC is a ranking measure, not accuracy at Sloptrim's guard threshold
 |---|---:|---:|---:|
 | GPT-4o | **0.943** | 0.870–0.992 | 46.7% / 0% |
 | Claude 3.5 Sonnet | **0.842** | 0.729–0.936 | 3.3% / 0% |
-| o1-pro | **0.881** | 0.777–0.957 | 23.3% / 3.3% |
-| paraphrased GPT-4o | **0.832** | 0.728–0.925 | 6.7% / 3.3% |
-| humanized o1-pro | **0.783** | 0.668–0.889 | 0% / 3.3% |
+| o1-pro | **0.859** | 0.759–0.939 | 23.3% / 3.3% |
+| paraphrased GPT-4o | **0.816** | 0.708–0.915 | 6.7% / 3.3% |
+| humanized o1-pro | **0.736** | 0.608–0.855 | 0% / 3.3% |
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/detection-dark.svg">
-  <img src="assets/detection-light.svg" width="756" alt="Public matched benchmark ROC-AUC: GPT-4o 0.943, Claude 3.5 Sonnet 0.842, o1-pro 0.881, paraphrased GPT-4o 0.832, humanized o1-pro 0.783.">
+  <img src="assets/detection-light.svg" width="756" alt="Public matched benchmark ROC-AUC: GPT-4o 0.943, Claude 3.5 Sonnet 0.842, o1-pro 0.859, paraphrased GPT-4o 0.816, humanized o1-pro 0.736.">
 </picture>
 
-Across these arms, Sloptrim achieved ROC-AUC **0.783–0.943**. Confidence intervals
+Across these arms, Sloptrim achieved ROC-AUC **0.736–0.943**. Confidence intervals
 use 10,000 paired prompt-cluster bootstrap resamples. The public
 [result record](docs/research/frontier-benchmark-results.json) pins the source hash;
 the harness refuses any other file. The benchmark texts are not redistributed here.
@@ -150,7 +150,8 @@ text; OpenDocument reads `content.xml`; EPUB reads HTML/XHTML members; notebooks
 read Markdown cells only. Embedded images/OCR are unsupported. PDF and RTF are
 recorded as unreadable rather than scored. Plain formats use Markdown-style code
 masking; `.tex` paths additionally protect common math, comments, literal-code
-environments, citations and preambles. This is a lexical check: it does not expand
+environments, citations, reference keys and preambles, and skip table cells when
+scoring. This is a lexical check: it does not expand
 custom macros, resolve includes, or parse every MDX/RST/Org/AsciiDoc construct.
 
 `--clean` prints text. It must never be redirected over an Office archive, EPUB

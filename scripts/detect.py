@@ -1574,15 +1574,17 @@ def regex_count(text: str, pattern: str, flags: int = re.IGNORECASE) -> list[str
     return [m for m in out if m]
 
 
-def samples(text: str, pattern: str, flags: int = re.IGNORECASE, k: int = MAX_SAMPLES) -> list[str]:
-    out: list[str] = []
-    for m in re.finditer(pattern, text, flags):
-        start = max(0, m.start() - 20)
-        end = min(len(text), m.end() + 20)
-        snippet = text[start:end].replace("\n", " ").strip()
-        out.append(snippet)
-        if len(out) >= k:
-            break
+def samples(text: str, matches: list) -> list[str]:
+    return [text[max(0, m.start() - 20):m.end() + 20].replace("\n", " ").strip()
+            for m in matches[:MAX_SAMPLES]]
+
+
+def line_numbers(text: str, matches: list) -> list[int]:
+    """1-based source line of each sample. Every masking step keeps its newlines."""
+    out = []
+    for m in matches[:MAX_SAMPLES]:
+        lead = len(m.group(0)) - len(m.group(0).lstrip())
+        out.append(text.count("\n", 0, m.start() + lead) + 1)
     return out
 
 
@@ -1643,8 +1645,37 @@ _TEX_LITERAL_ENVS = {"verbatim", "verbatim*", "Verbatim", "lstlisting", "minted"
                      "eqnarray", "eqnarray*", "tikzpicture"}
 _TEX_ARGUMENTS = {"cite", "citep", "citet", "citeauthor", "citeyear", "parencite",
                   "textcite", "autocite", "label", "ref", "eqref", "pageref", "url",
+                  "autoref", "cref", "Cref", "nameref", "vref",
                   "href", "includegraphics", "input", "include", "bibliography",
                   "bibliographystyle", "addbibresource"}
+
+
+_TEX_TABLE = re.compile(r"\\(begin|end)\{(tabular\*?|tabularx|tabulary|longtable)\}")
+
+
+def _blank_tex_tables(text: str) -> str:
+    """Hide table cells from the prose rules only; `--clean` still repairs them.
+
+    shortcut: a \\caption inside longtable is hidden too, split it out if users miss it.
+    """
+    out, opened, done = [], [], 0
+    spans = []
+    for token in _TEX_TOKEN.finditer(text):
+        m = _TEX_TABLE.fullmatch(token[0])
+        if not m:
+            continue
+        if m[1] == "begin":
+            opened.append((m[2], token.start()))
+        elif opened and opened[-1][0] == m[2]:
+            start = opened.pop()[1]
+            while spans and spans[-1][0] > start:
+                spans.pop()
+            spans.append((start, token.end()))
+    for start, end in spans:
+        out.extend((text[done:start], re.sub(r"[^\n]", " ", text[start:end])))
+        done = end
+    out.append(text[done:])
+    return "".join(out)
 
 
 def _tex_group_end(text: str, start: int) -> int:
@@ -1763,7 +1794,8 @@ def scan(raw_text: str, syntax: str = "markdown") -> dict:
     # Keep line boundaries, but exclude code from character repair advice too.
     mapper = _map_latex if syntax == "latex" else _map_code
     prose_chars = mapper(capped, lambda span: "|CODE|")
-    prose = mapper(capped, lambda span: re.sub(r"[^\n]", " ", span))
+    source = _blank_tex_tables(capped) if syntax == "latex" else capped
+    prose = mapper(source, lambda span: re.sub(r"[^\n]", " ", span))
     if syntax == "latex":
         prose = re.sub(r"[{}]", " ", prose)
     text, evasion_defused = defuse_evasion(
@@ -1826,17 +1858,16 @@ def scan(raw_text: str, syntax: str = "markdown") -> dict:
     flags_re = re.IGNORECASE
     for key, pattern, label in simple:
         src = unfolded if key == "60_curly_quotes" else text
-        matches = regex_count(src, pattern, flags_re)
-        if key == "56_boldface":
-            matches = [m.group(0) for m in re.finditer(pattern, src, flags_re)
-                       if not _is_ui_bold(src, m)]
+        matches = [m for m in re.finditer(pattern, src, flags_re)
+                   if m.group(0) and not (key == "56_boldface" and _is_ui_bold(src, m))]
         if len(matches) < _SCORE_MIN_HITS.get(key, 1):
             matches = []
         if matches:
             result[key] = {
                 "label": label,
                 "count": len(matches),
-                "samples": samples(src, pattern, flags_re),
+                "samples": samples(src, matches),
+                "lines": line_numbers(src, matches),
             }
 
     emojis = EMOJI.findall(text)
@@ -2482,7 +2513,8 @@ def main() -> int:
         return 0
     result = scan(text, syntax=syntax)
     if "--ci" in flags:
-        interval_text = _map_latex(text, lambda span: " ") if syntax == "latex" else text
+        interval_text = (_map_latex(_blank_tex_tables(text), lambda span: " ")
+                         if syntax == "latex" else text)
         result["_metrics"].update(score_interval(interval_text))
     print(json.dumps(result, indent=2, ensure_ascii=False))
     return 0

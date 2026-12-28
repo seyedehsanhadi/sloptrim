@@ -2,6 +2,21 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+
+- The public benchmark figures were re-measured. They had not been updated for 0.9.8, which lowered ROC-AUC from 0.881 to 0.859 for o1-pro, from 0.832 to 0.816 for paraphrased GPT-4o and from 0.783 to 0.736 for humanized o1-pro. GPT-4o, Claude 3.5 Sonnet and the default flag rates are unchanged.
+
+### Fixed
+
+- LaTeX table cells (`tabular`, `tabular*`, `tabularx`, `tabulary`, `longtable`) no longer count as sentences or pattern hits, and neither do the keys in `\autoref`, `\cref`, `\Cref`, `\nameref` and `\vref`. Captions in `table` and `figure` are still read; a caption inside `longtable` is not. `--clean` still repairs characters inside tables. (#13)
+- Bold samples no longer show UI labels that were left out of the count.
+
+### Added
+
+- Hits found by phrase patterns carry `lines`, the source line of each sample, next to `samples`. For Office files, EPUB and notebooks the number refers to the extracted text. Scores do not change. (#14)
+
 ## [0.9.8] - 2026-11-30
 
 ### Fixed

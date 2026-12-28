@@ -706,9 +706,9 @@ def main() -> int:
     for k, v in ai.items():
         if k.startswith("_"):
             continue
-        keys = set(v.keys())
+        keys = set(v.keys()) - {"lines"}
         expected = {"label", "count", "samples"}
-        if keys != expected:
+        if keys != expected or len(v.get("lines", v["samples"])) != len(v["samples"]):
             fail(f"entry {k} has keys {keys}, expected {expected}")
     ok("output schema is consistent across all entries")
 
