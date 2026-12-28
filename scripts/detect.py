@@ -1404,6 +1404,11 @@ _SCORE_REPORT_ONLY = {
 }
 _SCORE_RHYTHM = {"40_sentence_monotony", "55_contraction_absence", "41_mechanical_alternation"}
 _SCORE_MIN_WORDS = 120
+# Length alone collects families: at about 5,000 words 29% of human textbook
+# chapters scored above 40. Each family needs one hit per this many words.
+_WORDS_PER_HIT = 1000
+# These describe the whole document, so their count is always 1.
+_SCORE_WHOLE_DOC = _SCORE_RHYTHM | {"44_paragraph_monotony", "71_degenerate_repetition"}
 _ESCALATOR_FAMILIES = set(range(1, 40)) | {47, 48, 49, 50, 51, 54, 69}
 _RHYTHM_CAP = 18.0
 _CONTENT_CAP = 48.0
@@ -1457,6 +1462,13 @@ def ai_tell_score(result: dict, text: str, burst: dict, para_mono: dict, punct: 
     # Density counts every hit; diversity counts each catalogue family once.
     counted_families = set()
     weak = _weak_decisive(result, text)
+    need = max(1, words // _WORDS_PER_HIT)
+
+    def recurrence(key):
+        if key in _SCORE_DECISIVE or key in _SCORE_WHOLE_DOC:
+            return 1.0
+        return min(1.0, result[key].get("count", 1) / need)
+
     for key, val in result.items():
         if key.startswith("_") or not isinstance(val, dict):
             continue
@@ -1478,7 +1490,7 @@ def ai_tell_score(result: dict, text: str, burst: dict, para_mono: dict, punct: 
         if family in counted_families:
             continue
         counted_families.add(family)
-        diversity += (
+        diversity += recurrence(key) * (
             16.0 if key in _SCORE_DECISIVE
             else 10.0 if key in _SCORE_STRONG
             else 2.5 if key in _SCORE_SOFT
@@ -1526,7 +1538,8 @@ def ai_tell_score(result: dict, text: str, burst: dict, para_mono: dict, punct: 
     fams = {int(k.split("_", 1)[0]) for k in result
             if not k.startswith("_") and k not in _SCORE_REPORT_ONLY
             and k not in _SCORE_STYLE_ONLY
-            and k.split("_", 1)[0].isdigit()}
+            and k.split("_", 1)[0].isdigit()
+            and recurrence(k) >= 1.0}
     if words < _SCORE_MIN_WORDS:
         content_fams = fams & _ESCALATOR_FAMILIES
         if len(content_fams) >= 3:

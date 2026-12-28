@@ -12,6 +12,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - LaTeX table cells (`tabular`, `tabular*`, `tabularx`, `tabulary`, `longtable`) no longer count as sentences or pattern hits, and neither do the keys in `\autoref`, `\cref`, `\Cref`, `\nameref` and `\vref`. Captions in `table` and `figure` are still read; a caption inside `longtable` is not. `--clean` still repairs characters inside tables. (#13)
 - Bold samples no longer show UI labels that were left out of the count.
+- Long documents written by people are flagged far less often. The score counted how many different patterns appear and ignored length, so a long text collected them by chance. In documents of 2,000 words or more, a pattern family now needs one hit per 1,000 words to count in full. On textbook chapters of about 5,000 words, false flags fell from 29 to 1 of 100, and machine-written chapters of the same length are still flagged in 84 of 94 cases (94 of 94 before). Shorter texts score as before. (#4)
 
 ### Added
 
