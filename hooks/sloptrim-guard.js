@@ -159,7 +159,7 @@ try {
 }
 
 // Keep the extension: TeX needs syntax-aware scoring, including through hooks.
-const detected = runDetectResult('', { timeout: isOffice ? 15000 : 8000 }, [filePath]);
+const detected = runDetectResult('', { timeout: 15000 }, [filePath]);
 if (!detected.ok) failed(detected.kind === 'no-python' ? 'Python unavailable'
   : detected.detail === 'ETIMEDOUT' ? 'detector timed out' : 'detector could not read or score this file');
 

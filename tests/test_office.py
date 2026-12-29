@@ -176,3 +176,82 @@ def test_pdf_is_not_claimed(tmp_path):
     assert ".pdf" not in detect._ZIP_DOC, (
         "PDF is not a zip archive and has no stdlib parser; it must not be listed "
         "as supported")
+
+
+MC = "http://schemas.openxmlformats.org/markup-compatibility/2006"
+
+
+def _read_docx(tmp_path, body):
+    p = tmp_path / "inline.docx"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("word/document.xml",
+                   '<w:document xmlns:w="%s" xmlns:mc="%s"><w:body>%s</w:body></w:document>'
+                   % (W, MC, body))
+    return detect.read_input([str(p)])
+
+
+def _read_odt(tmp_path, body):
+    p = tmp_path / "inline.odt"
+    with zipfile.ZipFile(p, "w") as z:
+        z.writestr("content.xml",
+                   '<office:document-content xmlns:office="%s" xmlns:text="%s">'
+                   '<office:body><office:text>%s</office:text></office:body>'
+                   '</office:document-content>' % (ODF_O, ODF_T, body))
+    return detect.read_input([str(p)])
+
+
+@pytest.mark.parametrize("markup,expected", [
+    ("<w:br/>", "approval\nby Friday"),
+    ("<w:cr/>", "approval\nby Friday"),
+    ("<w:tab/>", "approval\nby Friday"),
+    ("<w:ptab/>", "approval\nby Friday"),
+    ("<w:noBreakHyphen/>", "approval-by Friday"),
+    ("<w:softHyphen/>", "approvalby Friday"),
+    ("</w:r><w:r>", "approvalby Friday"),
+])
+def test_word_run_markup_keeps_its_meaning(tmp_path, markup, expected):
+    body = "<w:p><w:r><w:t>approval</w:t>%s<w:t>by Friday</w:t></w:r></w:p>" % markup
+    assert _read_docx(tmp_path, body) == expected
+
+
+def test_word_text_box_is_read_once_and_apart_from_its_paragraph(tmp_path):
+    box = "<w:p><w:r><w:t>Box text.</w:t></w:r></w:p>"
+    text = _read_docx(tmp_path, (
+        "<w:p><w:r><w:t>The host </w:t></w:r><w:r><mc:AlternateContent>"
+        "<mc:Choice>%s</mc:Choice><mc:Fallback>%s</mc:Fallback>"
+        "</mc:AlternateContent></w:r><w:r><w:t>goes on.</w:t></w:r></w:p>") % (box, box))
+    assert text.splitlines() == ["Box text.", "The host goes on."]
+
+
+def test_word_moved_text_is_read_once(tmp_path):
+    text = _read_docx(tmp_path, (
+        "<w:p><w:moveFrom><w:r><w:t>Moved.</w:t></w:r></w:moveFrom></w:p>"
+        "<w:p><w:r><w:t>Middle.</w:t></w:r></w:p>"
+        "<w:p><w:moveTo><w:r><w:t>Moved.</w:t></w:r></w:moveTo></w:p>"))
+    assert text.splitlines() == ["Middle.", "Moved."]
+
+
+def test_odt_footnote_is_read_once_and_apart_from_its_paragraph(tmp_path):
+    text = _read_odt(tmp_path, (
+        "<text:p>The host<text:note><text:note-citation>1</text:note-citation>"
+        "<text:note-body><text:p>Note text.</text:p></text:note-body></text:note>"
+        " goes on.</text:p>"))
+    assert text.splitlines() == ["Note text.", "The host goes on."]
+
+
+def test_odt_comments_and_deleted_text_are_not_prose(tmp_path):
+    text = _read_odt(tmp_path, (
+        "<text:tracked-changes><text:p>Deleted.</text:p></text:tracked-changes>"
+        "<text:p>Kept<office:annotation><text:p>Comment.</text:p></office:annotation>"
+        " text.</text:p>"))
+    assert text == "Kept text."
+
+
+@pytest.mark.parametrize("body,expected", [
+    ("<dl><dt>Term</dt><dd>Meaning</dd></dl>", "Term\nMeaning"),
+    ("<figure><img/><figcaption>Caption</figcaption></figure><p>Next</p>", "Caption\nNext"),
+    ("<div>One<p>Two</p>three</div>", "One\nTwo\nthree"),
+    ("<div>One<hr/>two</div>", "One\ntwo"),
+])
+def test_epub_blocks_do_not_join_words(tmp_path, body, expected):
+    assert detect.read_input([str(make_epub(tmp_path / "b.epub", body))]) == expected

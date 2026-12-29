@@ -117,7 +117,7 @@ def test_relative_patch_paths_use_the_payload_working_directory(tmp_path):
     ("print('not a report')", "invalid detector report"),
     ("print('null')", "invalid detector score"),
     ("raise SystemExit(1)", "detector could not read or score this file"),
-    ("import time; time.sleep(9)", "detector timed out"),
+    ("import time; time.sleep(16)", "detector timed out"),
 ])
 def test_failed_detection_is_visible_in_the_session_ledger(tmp_path, script, reason):
     (tmp_path / "draft.md").write_text(SLOP, encoding="utf-8")

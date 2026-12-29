@@ -11,7 +11,7 @@ Expect an acknowledgement within a week.
 The tool runs on your machine, reads files you point it at, and reaches no network. That shapes what a vulnerability looks like here.
 
 - **A crafted document that exhausts time or memory.** The guard limits detector
-  execution to 8 seconds for piped text and 15 seconds for archive or notebook paths.
+  execution to 15 seconds per file.
 - **A crafted document that escapes the reader.** Path traversal, unsafe archive
   handling, or unsafe XML processing is in scope.
 - **The hooks doing something outside their remit.** They read a mode flag, run the detector, and write a session ledger. Anything that writes elsewhere, executes input, or sends data anywhere is a bug and a serious one. `/sloptrim init` is the one command that writes into your project, by request: `./AGENTS.md` and `./.cursor/rules/sloptrim.mdc`.

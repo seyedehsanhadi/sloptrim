@@ -2,6 +2,17 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.10] - 2026-12-29
+
+Thanks to HopLittleBunny for reporting #16.
+
+### Fixed
+
+- The Word reader no longer drops markup that stands for a character. A carriage return (`<w:cr/>`) or alignment tab (`<w:ptab/>`) joined the words around it, so "approval" and "by Friday" became "approvalby Friday"; both now break the line, and a non-breaking hyphen is kept as `-`. (#16)
+- Text inside a paragraph's text box or footnote is read once, on its own line. Word text boxes and moved text, and OpenDocument footnotes, were counted twice, and the words around them could join. OpenDocument comments and tracked deletions are no longer read as prose.
+- EPUB definition lists, captions, rules and text that follows a nested block no longer join words.
+- The guard gives every file 15 seconds. Plain text had 8, and a file near the 262,144-character limit could run past that and go unscored.
+
 ## [0.9.9] - 2026-12-29
 
 Thanks to Santuzius for reporting #13 and suggesting #14, and to Chaos-of-Nothingness for reporting #4.
@@ -167,6 +178,7 @@ First public release. Pre-1.0 interfaces and score calibration may still change.
 - English prose is the supported scope. PDF and RTF are logged but not read, and
   files written through shell commands do not pass saved-file hooks.
 
+[0.9.10]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.10
 [0.9.9]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.9
 [0.9.8]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.8
 [0.9.7]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.7

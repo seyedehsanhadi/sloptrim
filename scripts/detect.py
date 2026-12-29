@@ -2188,8 +2188,13 @@ _ZIP_DOC = {
     ".odt": ("content.xml",), ".odp": ("content.xml",), ".ods": ("content.xml",),
     ".epub": (".xhtml", ".html"),
 }
-_BLOCK_TAGS = {"p", "h", "br", "tab", "tr", "title", "caption"}
-_TEXT_TAGS = {"t", "seg", "span"}
+# Elements that stand for a character instead of holding one.
+_OOXML_CHARS = {"br": "\n", "cr": "\n", "tab": "\n", "ptab": "\n",
+                "noBreakHyphen": "-"}
+_ODF_CHARS = {"line-break": "\n", "tab": "\t"}
+# Second copies, deleted text and comments.
+_OOXML_SKIP_TAGS = {"Fallback", "moveFrom"}
+_ODF_SKIP_TAGS = {"tracked-changes", "annotation", "note-citation"}
 # Markup that carries no prose.
 _EPUB_SKIP_TAGS = {"head", "script", "style", "nav", "svg", "template",
                    "noscript"}
@@ -2197,9 +2202,10 @@ _EPUB_MAX_DEPTH = 100
 _ZIP_MEMBER_CAP = 32 * 1024 * 1024
 
 _EPUB_BLOCK_TAGS = {
-    "address", "article", "aside", "blockquote", "br", "caption", "div",
-    "footer", "h1", "h2", "h3", "h4", "h5", "h6", "header", "li",
-    "main", "nav", "p", "section", "table", "td", "th", "title", "tr",
+    "address", "article", "aside", "blockquote", "br", "caption", "dd",
+    "details", "div", "dt", "figcaption", "figure", "footer", "h1", "h2",
+    "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "nav", "p", "pre",
+    "section", "summary", "table", "td", "th", "title", "tr",
 }
 
 
@@ -2247,8 +2253,58 @@ def _epub_text(el, buf: list, depth: int = 0) -> None:
         buf.append(el.text)
     for child in el:
         _epub_text(child, buf, depth + 1)
+    if (tag in _EPUB_BLOCK_TAGS and el.tail and el.tail.strip()
+            and buf and buf[-1] != "\n"):
+        buf.append("\n")
     if el.tail:
         buf.append(el.tail)
+
+
+def _paragraph_text(root, odf: bool) -> str:
+    """Text of a Word, PowerPoint or OpenDocument tree, one line per paragraph.
+    A paragraph nested in another (a text box, a footnote) is written before
+    its host, so neither one is split, joined or read twice."""
+    chars = _ODF_CHARS if odf else _OOXML_CHARS
+    skip = _ODF_SKIP_TAGS if odf else _OOXML_SKIP_TAGS
+    space_budget = _ZIP_MEMBER_CAP
+    done: list = []
+    open_paragraphs: list = []
+    todo = [(root, False)]
+    while todo:
+        el, closing = todo.pop()
+        if closing is None:
+            if open_paragraphs:
+                open_paragraphs[-1].append(el)
+            continue
+        tag = _local(el.tag)
+        if closing:
+            text = "".join(open_paragraphs.pop())
+            if odf or text:
+                done.append(text if text.endswith("\n") and not odf else text + "\n")
+        elif tag not in skip:
+            if tag in {"p", "h"}:
+                open_paragraphs.append([])
+                todo.append((el, True))
+            if open_paragraphs:
+                buf = open_paragraphs[-1]
+                if tag in chars:
+                    if odf or chars[tag] != "\n" or (buf and buf[-1] != "\n"):
+                        buf.append(chars[tag])
+                elif odf and tag == "s":
+                    count = next((v for k, v in el.attrib.items() if _local(k) == "c"), "1")
+                    try:
+                        count = min(max(int(count), 1), space_budget)
+                    except ValueError:
+                        count = min(1, space_budget)
+                    buf.append(" " * count)
+                    space_budget -= count
+                elif el.text and (odf or tag == "t"):
+                    buf.append(el.text)
+            for child in reversed(el):
+                if odf and child.tail:
+                    todo.append((child.tail, None))
+                todo.append((child, False))
+    return "".join(done)
 
 
 def extract_office_text(path: str) -> str:
@@ -2333,35 +2389,8 @@ def extract_office_text(path: str) -> str:
                         continue
                     if value:
                         buf.extend((value, "\n"))
-            elif ext in {".odt", ".odp", ".ods"}:
-                space_budget = _ZIP_MEMBER_CAP
-                for el in root.iter():
-                    tag = _local(el.tag)
-                    if tag == "s":
-                        count = next((v for k, v in el.attrib.items() if _local(k) == "c"), "1")
-                        try:
-                            count = min(max(int(count), 1), space_budget)
-                        except ValueError:
-                            count = min(1, space_budget)
-                        el.text = " " * count
-                        space_budget -= count
-                    elif tag in {"tab", "line-break"}:
-                        el.text = "\t" if tag == "tab" else "\n"
-                for el in root.iter():
-                    if _local(el.tag) in {"p", "h"}:
-                        buf.extend(("".join(el.itertext()), "\n"))
             else:
-                for el in root.iter():
-                    tag = _local(el.tag)
-                    if tag in _TEXT_TAGS and el.text:
-                        buf.append(el.text)
-                    elif tag in _BLOCK_TAGS:
-                        if buf and buf[-1] != "\n":
-                            buf.append("\n")
-                        if el.text:
-                            buf.append(el.text)
-                    if el.tail and el.tail.strip():
-                        buf.append(el.tail)
+                buf.append(_paragraph_text(root, ext in {".odt", ".odp", ".ods"}))
             chunk = "".join(buf)
             if epub:
                 chunk = re.sub(r"[ \t]+\n", "\n", chunk)
