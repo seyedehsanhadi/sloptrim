@@ -2,7 +2,9 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.9.9] - 2026-12-29
+
+Thanks to Santuzius for reporting #13 and suggesting #14, and to Chaos-of-Nothingness for reporting #4.
 
 ### Changed
 
@@ -165,6 +167,7 @@ First public release. Pre-1.0 interfaces and score calibration may still change.
 - English prose is the supported scope. PDF and RTF are logged but not read, and
   files written through shell commands do not pass saved-file hooks.
 
+[0.9.9]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.9
 [0.9.8]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.8
 [0.9.7]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.7
 [0.9.6]: https://github.com/seyedehsanhadi/sloptrim/releases/tag/v0.9.6
